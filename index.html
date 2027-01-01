@@ -37,32 +37,49 @@ small{color:var(--m)}.danger{border-color:var(--r);box-shadow:0 0 18px #ff546855
 <div id="view"></div>
 </main>
 <div id="modal"><div class="win" role="alertdialog"><h2>Notificação</h2><p id="msg"></p><div class="row" style="justify-content:center" id="acts"></div></div></div>
-<div id="login" hidden style="max-width:520px;margin:auto;padding:12px"><div class="win"><h1>Criar usuário</h1>
-<div class="row"><input id="nome" maxlength="20" placeholder="Nome do jogador" style="flex:1"><button id="criar">Criar usuário</button></div><p id="erro" role="alert"></p><div id="lista"></div></div></div>
+<div id="login" hidden style="max-width:520px;margin:auto;padding:12px"><form class="win" id="f"><h1>Acessar o sistema</h1>
+<div class="row"><input id="nome" maxlength="20" placeholder="Usuário" autocomplete="username" style="width:100%"></div>
+<div class="row"><input id="senha" type="password" placeholder="Senha" autocomplete="current-password" style="width:100%"></div>
+<div class="row"><button style="flex:1">Entrar</button><button type="button" id="criar" style="flex:1">Criar conta</button></div><p id="erro" role="alert"></p></form></div>
 <script>
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const $id=i=>document.getElementById(i);
 const norm=n=>n.trim().replace(/\s+/g,' ').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const ler=()=>JSON.parse(localStorage.getItem('cacador_users'))||[];
 let users=[],atual=null;
-try{users=JSON.parse(localStorage.getItem('cacador_users'))||[];atual=localStorage.getItem('cacador_atual')}catch(e){}
+try{users=ler();atual=sessionStorage.getItem('cacador_atual')}catch(e){}
 const USER=users.find(u=>norm(u)===atual);
 const KEY='cacador:'+atual;
-function entrar(n){localStorage.setItem('cacador_atual',norm(n));location.reload()}
-function criar(){
- const n=document.getElementById('nome').value.trim().replace(/\s+/g,' '),erro=t=>document.getElementById('erro').textContent=t;
- if(n.length<3)return erro('Use pelo menos 3 caracteres.');
+async function hash(senha,sal){
+ const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveBits']);
+ const b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new Uint8Array(sal),iterations:150000,hash:'SHA-256'},k,256);
+ return Array.from(new Uint8Array(b)).join(',');
+}
+async function acessar(novo){
+ const n=$id('nome').value.trim().replace(/\s+/g,' '),senha=$id('senha').value,id=norm(n),erro=t=>$id('erro').textContent=t;
+ if(n.length<3||senha.length<6)return erro('Usuário com 3 caracteres ou mais e senha com 6 ou mais.');
  try{
-  users=JSON.parse(localStorage.getItem('cacador_users'))||[];
-  if(users.some(u=>norm(u)===norm(n)))return erro('Esse nome já existe. Escolha outro.');
-  const antigo=localStorage.getItem('cacador');
-  if(antigo&&!users.length){localStorage.setItem('cacador:'+norm(n),antigo);localStorage.removeItem('cacador')}
-  localStorage.setItem('cacador_users',JSON.stringify([...users,n]));entrar(n);
- }catch(e){erro('Não foi possível salvar. Saia do modo anônimo ou libere o armazenamento.')}
+  const existe=ler().some(u=>norm(u)===id),reg=JSON.parse(localStorage.getItem('cacador_senha:'+id));
+  if(novo&&existe&&reg)return erro('Esse nome já existe. Escolha outro.');
+  if(!novo&&!existe)return erro('Usuário ou senha incorretos.');
+  if(reg){if(await hash(senha,reg.s)!==reg.h)return erro('Usuário ou senha incorretos.')}
+  else{
+   if(!novo&&!confirm('Este perfil ainda não tem senha. Usar a senha digitada a partir de agora?'))return;
+   const sal=Array.from(crypto.getRandomValues(new Uint8Array(16))),h=await hash(senha,sal);
+   const lista=ler(),antigo=localStorage.getItem('cacador');
+   if(!lista.some(u=>norm(u)===id)){
+    if(antigo&&!lista.length){localStorage.setItem('cacador:'+id,antigo);localStorage.removeItem('cacador')}
+    localStorage.setItem('cacador_users',JSON.stringify([...lista,n]));
+   }
+   localStorage.setItem('cacador_senha:'+id,JSON.stringify({s:sal,h}));
+  }
+  sessionStorage.setItem('cacador_atual',id);location.reload();
+ }catch(e){erro('Não foi possível acessar. Use HTTPS, fora do modo anônimo.')}
 }
 if(!USER){
- document.querySelector('main').hidden=true;document.getElementById('login').hidden=false;
- document.getElementById('criar').onclick=criar;
- document.getElementById('nome').onkeydown=e=>{if(e.key==='Enter')criar()};
- for(const u of users){const b=document.createElement('button');b.textContent='Entrar como '+u;b.style.cssText='width:100%;margin-top:6px';b.onclick=()=>entrar(u);document.getElementById('lista').append(b)}
+ document.querySelector('main').hidden=true;$id('login').hidden=false;
+ $id('f').onsubmit=e=>{e.preventDefault();acessar(false)};
+ $id('criar').onclick=()=>acessar(true);
 }
 </script>
 <script>
@@ -133,7 +150,7 @@ const A={
 function act(f,a){if(A[f](a)!=='stay'){save();render()}}
 const b=(t,f,a,x='')=>`<button ${x} onclick="act('${f}',${typeof a==='string'?`'${a}'`:a})">${t}</button>`;
 function render(){
- $('status').innerHTML=`<h1>Sistema do Caçador</h1><div class="row"><span>Jogador: ${esc(USER)}</span><button onclick="localStorage.removeItem('cacador_atual');location.reload()">Trocar usuário</button></div><div class="row"><span><b>Rank ${rank()}</b>, nível ${S.lvl}</span><small>Sequência: ${S.streak} dia(s)</small></div><div class="bar"><i style="width:${S.xp/S.lvl}%"></i></div><small>${S.xp} / ${S.lvl*100} XP. Pontos livres: ${S.pts}</small><br><small>Missões cumpridas: ${S.total}. ${(r=>r?`Faltam ${r[1]-S.total} para o Rank ${r[0]}.`:'Rank máximo alcançado.')(RANKS.find(r=>r[1]>S.total))}</small><div class="row">${Object.entries(S.attr).map(([k,v])=>b(`${k} ${v}${S.pts?' +':''}`,'attr',k,S.pts?'':'disabled')).join('')}</div>`;
+ $('status').innerHTML=`<h1>Sistema do Caçador</h1><div class="row"><span>Jogador: ${esc(USER)}</span><button onclick="sessionStorage.removeItem('cacador_atual');location.reload()">Sair</button></div><div class="row"><span><b>Rank ${rank()}</b>, nível ${S.lvl}</span><small>Sequência: ${S.streak} dia(s)</small></div><div class="bar"><i style="width:${S.xp/S.lvl}%"></i></div><small>${S.xp} / ${S.lvl*100} XP. Pontos livres: ${S.pts}</small><br><small>Missões cumpridas: ${S.total}. ${(r=>r?`Faltam ${r[1]-S.total} para o Rank ${r[0]}.`:'Rank máximo alcançado.')(RANKS.find(r=>r[1]>S.total))}</small><div class="row">${Object.entries(S.attr).map(([k,v])=>b(`${k} ${v}${S.pts?' +':''}`,'attr',k,S.pts?'':'disabled')).join('')}</div>`;
  $('nav').innerHTML=['Missões','Inventário','Punições','Avisos'].map(t=>b(t==='Avisos'&&S.pend.length?`Avisos (${S.pend.length})`:t,'tab',t,t===tab?'class="on"':'')).join('');
  let h='';
  if(tab==='Missões'){
