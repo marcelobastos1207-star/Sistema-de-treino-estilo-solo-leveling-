@@ -120,7 +120,8 @@ function render(){
 }
 function relogio(){const c=$('clock');if(!c||S.done)return;const f=new Date();f.setHours(24,0,0,0);const s=(f-Date.now())/1000|0;c.textContent=`Restam ${s/3600|0}h ${s/60%60|0}min.`}
 const temN='Notification' in window&&'serviceWorker' in navigator;
-if(temN)navigator.serviceWorker.register('sw.js');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
 const botao=()=>$('perm').hidden=temN&&Notification.permission==='granted';
 async function notificar(t){
  if(!temN||Notification.permission!=='granted')return;
