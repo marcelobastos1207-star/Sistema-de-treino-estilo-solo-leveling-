@@ -1,4 +1,4 @@
-const C='cacador-v2';
+const C='cacador-v3';
 const BASE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 const FONTE='https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(async c=>{

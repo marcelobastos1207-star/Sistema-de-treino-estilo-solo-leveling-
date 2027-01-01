@@ -37,7 +37,36 @@ small{color:var(--m)}.danger{border-color:var(--r);box-shadow:0 0 18px #ff546855
 <div id="view"></div>
 </main>
 <div id="modal"><div class="win" role="alertdialog"><h2>Notificação</h2><p id="msg"></p><div class="row" style="justify-content:center" id="acts"></div></div></div>
+<div id="login" hidden style="max-width:520px;margin:auto;padding:12px"><div class="win"><h1>Criar usuário</h1>
+<div class="row"><input id="nome" maxlength="20" placeholder="Nome do jogador" style="flex:1"><button id="criar">Criar usuário</button></div><p id="erro" role="alert"></p><div id="lista"></div></div></div>
 <script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const norm=n=>n.trim().replace(/\s+/g,' ').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+let users=[],atual=null;
+try{users=JSON.parse(localStorage.getItem('cacador_users'))||[];atual=localStorage.getItem('cacador_atual')}catch(e){}
+const USER=users.find(u=>norm(u)===atual);
+const KEY='cacador:'+atual;
+function entrar(n){localStorage.setItem('cacador_atual',norm(n));location.reload()}
+function criar(){
+ const n=document.getElementById('nome').value.trim().replace(/\s+/g,' '),erro=t=>document.getElementById('erro').textContent=t;
+ if(n.length<3)return erro('Use pelo menos 3 caracteres.');
+ try{
+  users=JSON.parse(localStorage.getItem('cacador_users'))||[];
+  if(users.some(u=>norm(u)===norm(n)))return erro('Esse nome já existe. Escolha outro.');
+  const antigo=localStorage.getItem('cacador');
+  if(antigo&&!users.length){localStorage.setItem('cacador:'+norm(n),antigo);localStorage.removeItem('cacador')}
+  localStorage.setItem('cacador_users',JSON.stringify([...users,n]));entrar(n);
+ }catch(e){erro('Não foi possível salvar. Saia do modo anônimo ou libere o armazenamento.')}
+}
+if(!USER){
+ document.querySelector('main').hidden=true;document.getElementById('login').hidden=false;
+ document.getElementById('criar').onclick=criar;
+ document.getElementById('nome').onkeydown=e=>{if(e.key==='Enter')criar()};
+ for(const u of users){const b=document.createElement('button');b.textContent='Entrar como '+u;b.style.cssText='width:100%;margin-top:6px';b.onclick=()=>entrar(u);document.getElementById('lista').append(b)}
+}
+</script>
+<script>
+if(!USER)throw new Error("sem usuário");
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const hoje=()=>new Date().toLocaleDateString('sv');
@@ -49,10 +78,10 @@ function darXP(v){S.xp+=v;let up='';while(S.xp>=S.lvl*100){S.xp-=S.lvl*100;S.lvl
 let S={lvl:1,xp:0,pts:0,attr:{Força:10,Agilidade:10,Vigor:10,Disciplina:10},dif:0,day:hoje(),prog:[0,0,0,0],done:false,streak:0,pen:null,log:[],
 inv:[{n:'Passe de descanso',d:'Conclui o dia sem treino e sem punição',q:1,e:'rest'}],
 pun:['1 hora sem redes sociais','Arrumar um cômodo da casa','Lavar toda a louça','Ler 10 páginas de um livro','10 minutos de alongamento leve']};
-try{S=Object.assign(S,JSON.parse(localStorage.getItem('cacador')))}catch(e){}
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 let tab='Missões';
 S.total??=S.streak;S.pend??=[];S.paid??=[];
-const save=()=>{try{localStorage.setItem('cacador',JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const meta=i=>Math.round(EX[i][1]*DIF[S.dif][1]);
 
 function avisar(t,acts){
@@ -104,7 +133,7 @@ const A={
 function act(f,a){if(A[f](a)!=='stay'){save();render()}}
 const b=(t,f,a,x='')=>`<button ${x} onclick="act('${f}',${typeof a==='string'?`'${a}'`:a})">${t}</button>`;
 function render(){
- $('status').innerHTML=`<h1>Sistema do Caçador</h1><div class="row"><span><b>Rank ${rank()}</b>, nível ${S.lvl}</span><small>Sequência: ${S.streak} dia(s)</small></div><div class="bar"><i style="width:${S.xp/S.lvl}%"></i></div><small>${S.xp} / ${S.lvl*100} XP. Pontos livres: ${S.pts}</small><br><small>Missões cumpridas: ${S.total}. ${(r=>r?`Faltam ${r[1]-S.total} para o Rank ${r[0]}.`:'Rank máximo alcançado.')(RANKS.find(r=>r[1]>S.total))}</small><div class="row">${Object.entries(S.attr).map(([k,v])=>b(`${k} ${v}${S.pts?' +':''}`,'attr',k,S.pts?'':'disabled')).join('')}</div>`;
+ $('status').innerHTML=`<h1>Sistema do Caçador</h1><div class="row"><span>Jogador: ${esc(USER)}</span><button onclick="localStorage.removeItem('cacador_atual');location.reload()">Trocar usuário</button></div><div class="row"><span><b>Rank ${rank()}</b>, nível ${S.lvl}</span><small>Sequência: ${S.streak} dia(s)</small></div><div class="bar"><i style="width:${S.xp/S.lvl}%"></i></div><small>${S.xp} / ${S.lvl*100} XP. Pontos livres: ${S.pts}</small><br><small>Missões cumpridas: ${S.total}. ${(r=>r?`Faltam ${r[1]-S.total} para o Rank ${r[0]}.`:'Rank máximo alcançado.')(RANKS.find(r=>r[1]>S.total))}</small><div class="row">${Object.entries(S.attr).map(([k,v])=>b(`${k} ${v}${S.pts?' +':''}`,'attr',k,S.pts?'':'disabled')).join('')}</div>`;
  $('nav').innerHTML=['Missões','Inventário','Punições','Avisos'].map(t=>b(t==='Avisos'&&S.pend.length?`Avisos (${S.pend.length})`:t,'tab',t,t===tab?'class="on"':'')).join('');
  let h='';
  if(tab==='Missões'){
