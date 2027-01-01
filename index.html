@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sistema do Caçador</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#08030f">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Sistema de RPG para exercícios, inspirado em Solo Leveling. Tem missões diárias, níveis, inventário, notificações e punições seguras na vida real, em um visual de janela holográfica azul.">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#08030f;--p:#160a28;--l:#a855f7;--t:#f1e6ff;--m:#b39ccf;--r:#ff5468;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 0,#3b0f6b,var(--bg) 65%) fixed var(--bg);min-height:100vh;color:var(--t);font:15px/1.45 'Chakra Petch',system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:12px}
+.win{background:var(--p);border:1px solid var(--l);box-shadow:0 0 22px #9333ea77,0 0 50px #581c8755,inset 0 0 28px #7e22ce44;padding:14px;margin-bottom:12px}
+h1,h2{margin:0 0 10px;text-align:center;font-size:18px;text-shadow:0 0 10px var(--l)}
+button,input,select{font:inherit;color:var(--t);background:#27104a;border:1px solid var(--l);padding:7px 10px;min-width:0}
+button{cursor:pointer}button:disabled{opacity:.4}
+:focus-visible{outline:2px solid #fff}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:12px}
+nav button{padding:8px 2px;font-size:13px}nav .on{background:var(--l);color:#14042a;font-weight:700}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}.row>span{flex:1}
+.bar{height:6px;background:#35195a}.bar i{display:block;height:100%;background:var(--l)}
+small{color:var(--m)}.danger{border-color:var(--r);box-shadow:0 0 18px #ff546855}
+#modal{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:9}
+#modal .win{width:100%;max-width:360px;text-align:center}
+#modal{background:#08030ff5;padding:0}#modal .win{max-width:none;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:28px;margin:0;font-size:20px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<div class="win" id="status"></div>
+<button id="perm" style="width:100%;margin-bottom:12px">Ativar notificações</button>
+<nav id="nav"></nav>
+<div id="view"></div>
+</main>
+<div id="modal"><div class="win" role="alertdialog"><h2>Notificação</h2><p id="msg"></p><div class="row" style="justify-content:center" id="acts"></div></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const hoje=()=>new Date().toLocaleDateString('sv');
+const EX=[['Flexões',10,'reps'],['Abdominais',15,'reps'],['Agachamentos',20,'reps'],['Caminhada ou corrida',2,'km']];
+const DIF=[['Treino iniciante',1],['Treino intermediário',2.5],['Treino avançado',5]];
+const RANKS=[['E',0],['D',7],['C',20],['B',45],['A',90],['S',180]];
+const rank=()=>RANKS.filter(r=>S.total>=r[1]).pop()[0];
+function darXP(v){S.xp+=v;let up='';while(S.xp>=S.lvl*100){S.xp-=S.lvl*100;S.lvl++;S.pts+=3;up=' SUBIU DE NÍVEL: '+S.lvl+'.'}return up};
+let S={lvl:1,xp:0,pts:0,attr:{Força:10,Agilidade:10,Vigor:10,Disciplina:10},dif:0,day:hoje(),prog:[0,0,0,0],done:false,streak:0,pen:null,log:[],
+inv:[{n:'Passe de descanso',d:'Conclui o dia sem treino e sem punição',q:1,e:'rest'}],
+pun:['1 hora sem redes sociais','Arrumar um cômodo da casa','Lavar toda a louça','Ler 10 páginas de um livro','10 minutos de alongamento leve']};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem('cacador')))}catch(e){}
+let tab='Missões';
+S.total??=S.streak;S.pend??=[];S.paid??=[];
+const save=()=>{try{localStorage.setItem('cacador',JSON.stringify(S))}catch(e){}};
+const meta=i=>Math.round(EX[i][1]*DIF[S.dif][1]);
+
+function avisar(t,acts){
+ S.log.unshift([new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),t]);S.log=S.log.slice(0,30);
+ $('msg').textContent=t;$('acts').innerHTML='';
+ (acts||[['OK']]).forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{$('modal').style.display='none';f&&f();save();render()};$('acts').append(b)});
+ $('modal').style.display='grid';save();
+}
+function ganhar(n,q,d,e){const i=S.inv.find(x=>x.n===n);i?i.q+=q:S.inv.push({n,q,d,e})}
+const PREMIOS=[['Poção de foco','25 minutos de foco sem celular, com água por perto'],['Cristal de lazer','20 minutos livres para o que quiser'],['Chave da playlist','Montar uma playlist nova para o treino'],['Selo do descanso','Dormir 30 minutos mais cedo hoje']];
+function concluir(descanso){
+ S.done=true;
+ if(descanso)return avisar('Dia de descanso registrado. Recupere suas forças.');
+ const antes=rank(),bonus=30*(S.dif+1);S.streak++;S.total++;S.attr.Disciplina++;
+ let t=`Missão diária concluída! Bônus de +${bonus} XP. Há itens para resgatar nos Avisos.`+darXP(bonus);
+ if(rank()!==antes){S.pts+=5;S.pend.push(['Passe de descanso','Conclui o dia sem treino e sem punição','rest']);t+=` NOVO RANK: ${rank()}! +5 pontos de atributo.`}
+ S.pend.push(['Caixa de recompensa','Abra para receber um item','box'],PREMIOS[Math.random()*PREMIOS.length|0]);
+ avisar(t,[['Resgatar agora',()=>{S.pend.forEach(p=>ganhar(p[0],1,p[1],p[2]));S.pend=[]}],['Depois']]);
+}
+function virarDia(){
+ if(S.day===hoje())return;
+ const ontem=new Date();ontem.setDate(ontem.getDate()-1);
+ const falhou=!S.done||S.day!==ontem.toLocaleDateString('sv');
+ S.day=hoje();S.prog=[0,0,0,0];S.paid=[];S.done=false;
+ if(falhou){S.streak=0;S.pen=S.pun[Math.random()*S.pun.length|0]||'Arrumar a sua cama e o seu quarto';avisar('Missão diária não cumprida. Punição: '+S.pen)}
+ else avisar('Uma nova missão diária chegou.');
+ notificar($('msg').textContent);
+ render();
+}
+const A={
+ tab:v=>tab=v,
+ resgatar:i=>{const p=S.pend.splice(i,1)[0];if(p){ganhar(p[0],1,p[1],p[2]);avisar('Item resgatado: '+p[0])}},
+ add:i=>{if(S.done)return;const k=EX[i][2]==='km';S.prog[i]=Math.min(meta(i),+(S.prog[i]+(k?.5:5)).toFixed(1));let up='';if(S.prog[i]>=meta(i)&&!S.paid[i]){S.paid[i]=1;up=darXP(10*(S.dif+1))}if(EX.every((_,j)=>S.prog[j]>=meta(j))){concluir();if(up)$('msg').textContent+=up}else if(up)avisar(EX[i][0]+' completo.'+up)},
+ sub:i=>{if(!S.done)S.prog[i]=Math.max(0,S.prog[i]-(EX[i][2]==='km'?.5:5))},
+ pago:()=>{S.pen=null;avisar('Punição cumprida. O Sistema reconhece seu esforço.')},
+ attr:k=>{if(S.pts){S.pts--;S.attr[k]++}},
+ usar:i=>{const it=S.inv[i];
+  if(it.e==='rest'){if(S.done&&!S.pen)return avisar('Não há nada para pular hoje. O passe foi mantido.');S.pen=null;if(!S.done)concluir(true);else avisar('Punição anulada.')}
+  else if(it.e==='box'){const p=[['Passe de descanso','Conclui o dia sem treino e sem punição','rest'],['Vale lazer','30 minutos do seu hobby favorito'],['Vale episódio','Assistir a um episódio sem culpa']][Math.random()*3|0];ganhar(p[0],1,p[1],p[2]);avisar('Você obteve: '+p[0])}
+  else avisar('Item usado: '+it.n+'. '+it.d);
+  if(--it.q<1)S.inv.splice(S.inv.indexOf(it),1)},
+ novo:()=>{const n=$('in').value.trim();if(!n)return avisar('Digite o nome do item.');ganhar(n,Math.max(1,parseInt($('iq').value)||1),$('idesc').value.trim())},
+ edit:i=>{const it=S.inv[i];$('in').value=it.n;$('idesc').value=it.d;$('iq').value=it.q;S.inv.splice(i,1);return 'stay'},
+ del:i=>avisar('Descartar "'+S.inv[i].n+'"?',[['Descartar',()=>S.inv.splice(i,1)],['Cancelar']]),
+ addp:()=>{const v=$('np').value.trim();if(v)S.pun.push(v)},
+ delp:i=>S.pun.splice(i,1),
+ dif:v=>{S.dif=+v;S.prog=[0,0,0,0]}
+};
+function act(f,a){if(A[f](a)!=='stay'){save();render()}}
+const b=(t,f,a,x='')=>`<button ${x} onclick="act('${f}',${typeof a==='string'?`'${a}'`:a})">${t}</button>`;
+function render(){
+ $('status').innerHTML=`<h1>Sistema do Caçador</h1><div class="row"><span><b>Rank ${rank()}</b>, nível ${S.lvl}</span><small>Sequência: ${S.streak} dia(s)</small></div><div class="bar"><i style="width:${S.xp/S.lvl}%"></i></div><small>${S.xp} / ${S.lvl*100} XP. Pontos livres: ${S.pts}</small><br><small>Missões cumpridas: ${S.total}. ${(r=>r?`Faltam ${r[1]-S.total} para o Rank ${r[0]}.`:'Rank máximo alcançado.')(RANKS.find(r=>r[1]>S.total))}</small><div class="row">${Object.entries(S.attr).map(([k,v])=>b(`${k} ${v}${S.pts?' +':''}`,'attr',k,S.pts?'':'disabled')).join('')}</div>`;
+ $('nav').innerHTML=['Missões','Inventário','Punições','Avisos'].map(t=>b(t==='Avisos'&&S.pend.length?`Avisos (${S.pend.length})`:t,'tab',t,t===tab?'class="on"':'')).join('');
+ let h='';
+ if(tab==='Missões'){
+  if(S.pen)h+=`<div class="win danger"><h2>Zona de punição</h2><p>${esc(S.pen)}</p>${b('Cumpri a punição','pago',0)}</div>`;
+  h+=`<div class="win"><h2>Missão diária</h2><select aria-label="Dificuldade" onchange="act('dif',this.value)" ${S.done||S.prog.some(x=>x)?'disabled':''}>${DIF.map((d,i)=>`<option value="${i}" ${i===S.dif?'selected':''}>${d[0]}</option>`).join('')}</select>`+
+  EX.map((e,i)=>`<div class="row"><span>${e[0]}<br><small>${S.prog[i]} / ${meta(i)} ${e[2]}</small></span>${b('−','sub',i)}${b('+'+(e[2]==='km'?'0,5':'5'),'add',i)}</div><div class="bar"><i style="width:${S.prog[i]/meta(i)*100}%"></i></div>`).join('')+
+  `<p>${S.done?'Concluída por hoje.':'Termine até a meia-noite.'} <span id="clock"></span></p><p><small>Cada exercício completo vale ${10*(S.dif+1)} XP. Fechar a missão dá mais ${30*(S.dif+1)} XP.</small></p><small>Aqueça antes. Se sentir dor, tontura ou falta de ar incomum, pare. A saúde vem antes da missão.</small></div>`;
+ }
+ if(tab==='Inventário')h=`<div class="win"><h2>Inventário</h2>${S.inv.map((it,i)=>`<div class="row"><span>${esc(it.n)} ×${it.q}<br><small>${esc(it.d||'')}</small></span>${b('Usar','usar',i)}${b('Editar','edit',i)}${b('Descartar','del',i)}</div>`).join('')||'<p>Inventário vazio. Conclua uma missão ou crie um item.</p>'}</div><div class="win"><h2>Criar ou editar item</h2><div class="row"><input id="in" placeholder="Nome" style="flex:1"><input id="iq" type="number" min="1" value="1" aria-label="Quantidade" style="width:70px"></div><div class="row"><input id="idesc" placeholder="Descrição ou recompensa" style="flex:1">${b('Salvar item','novo',0)}</div></div>`;
+ if(tab==='Punições')h=`<div class="win danger"><h2>Punições possíveis</h2><small>Uma é sorteada quando você falha. Use tarefas úteis, nunca dor, fome ou treino em excesso.</small>${S.pun.map((p,i)=>`<div class="row"><span>${esc(p)}</span>${b('Remover','delp',i)}</div>`).join('')}<div class="row"><input id="np" placeholder="Nova punição" style="flex:1">${b('Adicionar','addp',0)}</div></div>`;
+ if(tab==='Avisos')h=`<div class="win"><h2>Notificações do sistema</h2>${S.pend.map((p,i)=>`<div class="row"><span>Recompensa: ${p[0]}</span>${b('Resgatar','resgatar',i)}</div>`).join('')}${S.log.map(l=>`<p><small>${l[0]}</small><br>${esc(l[1])}</p>`).join('')||'<p>Nenhum aviso ainda.</p>'}</div>`;
+ $('view').innerHTML=h;relogio();
+}
+function relogio(){const c=$('clock');if(!c||S.done)return;const f=new Date();f.setHours(24,0,0,0);const s=(f-Date.now())/1000|0;c.textContent=`Restam ${s/3600|0}h ${s/60%60|0}min.`}
+const temN='Notification' in window&&'serviceWorker' in navigator;
+if(temN)navigator.serviceWorker.register('sw.js');
+const botao=()=>$('perm').hidden=temN&&Notification.permission==='granted';
+async function notificar(t){
+ if(!temN||Notification.permission!=='granted')return;
+ const r=await navigator.serviceWorker.ready;
+ r.showNotification('Sistema do Caçador',{body:t,icon:'icon-192.png',vibrate:[300,100,300],requireInteraction:true,tag:'sistema',renotify:true});
+}
+$('perm').onclick=async()=>{
+ if(!temN)return avisar('Este navegador não permite notificações aqui. No iPhone, instale o app na tela de início primeiro.');
+ const p=await Notification.requestPermission();botao();
+ if(p==='granted')notificar('Notificações ativadas.');else avisar('Permissão não concedida. Libere nas configurações do navegador.');
+};
+function prazo(){
+ if(S.done||S.day!==hoje())return;
+ const f=new Date();f.setHours(24,0,0,0);const m=(f-Date.now())/60000;
+ const n=m<=30?30:m<=120?120:0;
+ if(n&&S.warn!==S.day+n){S.warn=S.day+n;const t=`O tempo está acabando: restam ${Math.ceil(m)} minutos para a missão diária.`;avisar(t);notificar(t)}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){virarDia();prazo();botao()}});
+botao();
+render();
+if(!S.log.length)avisar('Você foi escolhido como Jogador. Sua primeira missão diária está disponível.');
+virarDia();
+prazo();
+setInterval(()=>{virarDia();prazo();relogio()},30000);
+</script>
+</body>
+</html>
