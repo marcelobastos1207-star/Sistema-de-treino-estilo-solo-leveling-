@@ -27,6 +27,19 @@ small{color:var(--m)}.danger{border-color:var(--r);box-shadow:0 0 18px #ff546855
 #modal{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:9}
 #modal .win{width:100%;max-width:360px;text-align:center}
 #modal{background:#08030ff5;padding:0}#modal .win{max-width:none;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;padding:28px;margin:0;font-size:20px;overflow:auto}
+#cx{position:fixed;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#3b0f6b,#08030f 70%);text-align:center;padding:24px}
+.palco{position:relative;width:200px;height:240px;animation:treme .14s 10 linear}
+.corpo,.tampa{position:absolute;left:30px;width:140px;background:linear-gradient(#6b21a8,#2e0a52);border:2px solid #c084fc;box-shadow:0 0 25px #a855f7}
+.corpo{bottom:10px;height:90px}.tampa{left:20px;width:160px;height:32px;bottom:98px;animation:abre .7s 1.4s forwards}
+.corpo:after{content:"?";display:block;font-size:52px;line-height:86px}
+.luz{position:absolute;left:0;bottom:0;width:200px;height:200px;border-radius:50%;background:radial-gradient(#fff,#c084fc 30%,transparent 70%);opacity:0;animation:brilha 1.2s 1.4s forwards}
+.premio{position:relative;font-size:24px;font-weight:700;text-shadow:0 0 14px #c084fc;opacity:0;animation:surge .8s 1.9s forwards}
+#cx button{margin-top:20px;opacity:0;animation:surge .4s 2.6s forwards}
+@keyframes treme{25%{transform:translateX(-7px) rotate(-3deg)}75%{transform:translateX(7px) rotate(3deg)}}
+@keyframes abre{to{transform:translate(60px,-150px) rotate(40deg);opacity:0}}
+@keyframes brilha{30%{opacity:1;transform:scale(1.4)}to{opacity:.35;transform:scale(1.1)}}
+@keyframes surge{from{opacity:0;transform:translateY(90px) scale(.3)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#cx *{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
 </style>
 </head>
 <body>
@@ -36,6 +49,7 @@ small{color:var(--m)}.danger{border-color:var(--r);box-shadow:0 0 18px #ff546855
 <nav id="nav"></nav>
 <div id="view"></div>
 </main>
+<div id="cx" role="dialog" aria-label="Caixa misteriosa" aria-live="polite"></div>
 <div id="modal"><div class="win" role="alertdialog"><h2>Notificação</h2><p id="msg"></p><div class="row" style="justify-content:center" id="acts"></div></div></div>
 <div id="login" hidden style="max-width:520px;margin:auto;padding:12px"><form class="win" id="f"><h1>Acessar o sistema</h1>
 <div class="row"><input id="nome" maxlength="20" placeholder="Usuário" autocomplete="username" style="width:100%"></div>
@@ -109,13 +123,18 @@ function avisar(t,acts){
 }
 function ganhar(n,q,d,e){const i=S.inv.find(x=>x.n===n);i?i.q+=q:S.inv.push({n,q,d,e})}
 const PREMIOS=[['Poção de foco','25 minutos de foco sem celular, com água por perto'],['Cristal de lazer','20 minutos livres para o que quiser'],['Chave da playlist','Montar uma playlist nova para o treino'],['Selo do descanso','Dormir 30 minutos mais cedo hoje']];
+function abrir(n){
+ S.log.unshift([new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),'Caixa misteriosa aberta: '+n]);
+ $('cx').innerHTML=`<div class="palco"><div class="luz"></div><div class="corpo"></div><div class="tampa"></div></div><p class="premio">${esc(n)}</p><button onclick="$('cx').style.display='none'">Guardar no inventário</button>`;
+ $('cx').style.display='flex';navigator.vibrate?.([80,60,80,60,80,300,250]);
+}
 function concluir(descanso){
  S.done=true;
  if(descanso)return avisar('Dia de descanso registrado. Recupere suas forças.');
  const antes=rank(),bonus=30*(S.dif+1);S.streak++;S.total++;S.attr.Disciplina++;
  let t=`Missão diária concluída! Bônus de +${bonus} XP. Há itens para resgatar nos Avisos.`+darXP(bonus);
  if(rank()!==antes){S.pts+=5;S.pend.push(['Passe de descanso','Conclui o dia sem treino e sem punição','rest']);t+=` NOVO RANK: ${rank()}! +5 pontos de atributo.`}
- S.pend.push(['Caixa de recompensa','Abra para receber um item','box'],PREMIOS[Math.random()*PREMIOS.length|0]);
+ S.pend.push(['Caixa misteriosa','Abra para receber um item','box'],PREMIOS[Math.random()*PREMIOS.length|0]);
  avisar(t,[['Resgatar agora',()=>{S.pend.forEach(p=>ganhar(p[0],1,p[1],p[2]));S.pend=[]}],['Depois']]);
 }
 function virarDia(){
@@ -137,7 +156,7 @@ const A={
  attr:k=>{if(S.pts){S.pts--;S.attr[k]++}},
  usar:i=>{const it=S.inv[i];
   if(it.e==='rest'){if(S.done&&!S.pen)return avisar('Não há nada para pular hoje. O passe foi mantido.');S.pen=null;if(!S.done)concluir(true);else avisar('Punição anulada.')}
-  else if(it.e==='box'){const p=[['Passe de descanso','Conclui o dia sem treino e sem punição','rest'],['Vale lazer','30 minutos do seu hobby favorito'],['Vale episódio','Assistir a um episódio sem culpa']][Math.random()*3|0];ganhar(p[0],1,p[1],p[2]);avisar('Você obteve: '+p[0])}
+  else if(it.e==='box'){const p=[['Passe de descanso','Conclui o dia sem treino e sem punição','rest'],['Vale lazer','30 minutos do seu hobby favorito'],['Vale episódio','Assistir a um episódio sem culpa']][Math.random()*3|0];ganhar(p[0],1,p[1],p[2]);abrir(p[0])}
   else avisar('Item usado: '+it.n+'. '+it.d);
   if(--it.q<1)S.inv.splice(S.inv.indexOf(it),1)},
  novo:()=>{const n=$('in').value.trim();if(!n)return avisar('Digite o nome do item.');ganhar(n,Math.max(1,parseInt($('iq').value)||1),$('idesc').value.trim())},
@@ -159,7 +178,7 @@ function render(){
   EX.map((e,i)=>`<div class="row"><span>${e[0]}<br><small>${S.prog[i]} / ${meta(i)} ${e[2]}</small></span>${b('−','sub',i)}${b('+'+(e[2]==='km'?'0,5':'5'),'add',i)}</div><div class="bar"><i style="width:${S.prog[i]/meta(i)*100}%"></i></div>`).join('')+
   `<p>${S.done?'Concluída por hoje.':'Termine até a meia-noite.'} <span id="clock"></span></p><p><small>Cada exercício completo vale ${10*(S.dif+1)} XP. Fechar a missão dá mais ${30*(S.dif+1)} XP.</small></p><small>Aqueça antes. Se sentir dor, tontura ou falta de ar incomum, pare. A saúde vem antes da missão.</small></div>`;
  }
- if(tab==='Inventário')h=`<div class="win"><h2>Inventário</h2>${S.inv.map((it,i)=>`<div class="row"><span>${esc(it.n)} ×${it.q}<br><small>${esc(it.d||'')}</small></span>${b('Usar','usar',i)}${b('Editar','edit',i)}${b('Descartar','del',i)}</div>`).join('')||'<p>Inventário vazio. Conclua uma missão ou crie um item.</p>'}</div><div class="win"><h2>Criar ou editar item</h2><div class="row"><input id="in" placeholder="Nome" style="flex:1"><input id="iq" type="number" min="1" value="1" aria-label="Quantidade" style="width:70px"></div><div class="row"><input id="idesc" placeholder="Descrição ou recompensa" style="flex:1">${b('Salvar item','novo',0)}</div></div>`;
+ if(tab==='Inventário')h=`<div class="win"><h2>Inventário</h2>${S.inv.map((it,i)=>`<div class="row"><span>${esc(it.n)} ×${it.q}<br><small>${esc(it.d||'')}</small></span>${b(it.e==='box'?'Abrir':'Usar','usar',i)}${b('Editar','edit',i)}${b('Descartar','del',i)}</div>`).join('')||'<p>Inventário vazio. Conclua uma missão ou crie um item.</p>'}</div><div class="win"><h2>Criar ou editar item</h2><div class="row"><input id="in" placeholder="Nome" style="flex:1"><input id="iq" type="number" min="1" value="1" aria-label="Quantidade" style="width:70px"></div><div class="row"><input id="idesc" placeholder="Descrição ou recompensa" style="flex:1">${b('Salvar item','novo',0)}</div></div>`;
  if(tab==='Punições')h=`<div class="win danger"><h2>Punições possíveis</h2><small>Uma é sorteada quando você falha. Use tarefas úteis, nunca dor, fome ou treino em excesso.</small>${S.pun.map((p,i)=>`<div class="row"><span>${esc(p)}</span>${b('Remover','delp',i)}</div>`).join('')}<div class="row"><input id="np" placeholder="Nova punição" style="flex:1">${b('Adicionar','addp',0)}</div></div>`;
  if(tab==='Avisos')h=`<div class="win"><h2>Notificações do sistema</h2>${S.pend.map((p,i)=>`<div class="row"><span>Recompensa: ${p[0]}</span>${b('Resgatar','resgatar',i)}</div>`).join('')}${S.log.map(l=>`<p><small>${l[0]}</small><br>${esc(l[1])}</p>`).join('')||'<p>Nenhum aviso ainda.</p>'}</div>`;
  $('view').innerHTML=h;relogio();
